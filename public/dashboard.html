@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard App</title><link rel="stylesheet" href="/style.css"></head>
+<body><div class="wrap">
+<header><h1>Dashboard</h1><span class="status" id="status"></span></header>
+<div id="app"></div></div>
+<script src="/common.js"></script>
+<script>
+(function () {
+  var h = App.h, uid = App.uid, S = function () { return App.state; };
+  var open = {}, flash = '', ft = null;
+  function say(t) { flash = t; clearTimeout(ft); ft = setTimeout(function () { flash = ''; App.request(); }, 6000); }
+  var TYPES = ['text', 'number', 'yesno', 'choice'], TYPE_NAMES = ['Short text', 'Number', 'Yes / No', 'Multiple choice'];
+  var L = function (t) { App.log('Dashboard', t); };
+
+  // ---- survey settings: edited as a draft, pushed to surveyors with "Publish settings"
+  function draft() { var d = App.cfg('draft'), l = App.live(); return d ? { title: d.title || 'Survey', questions: d.questions || [] } : l; }
+  var same = function (a, b) { return JSON.stringify([a.title, a.questions]) === JSON.stringify([b.title, b.questions]); };
+  function saveDraft(d) { App.set('config', 'draft', { title: d.title, questions: d.questions }); }
+  function publish() { var d = draft(); App.set('config', 'live', { title: d.title, questions: d.questions }); L('Survey settings published to surveyors'); say('Settings published. Surveyors now see the updated form.'); App.request(); }
+  function editQ(q, f, v) { var d = draft(); d.questions = d.questions.map(function (x) { if (x.id !== q.id) return x; var n = Object.assign({}, x); n[f] = f === 'options' ? v.split(',').map(function (s) { return s.trim(); }).filter(Boolean) : v; return n; }); saveDraft(d); }
+  function addQ() { var d = draft(); d.questions = d.questions.concat([{ id: 'q' + uid(), label: 'New question', type: 'text', options: [] }]); saveDraft(d); }
+  function delQ(q) { var d = draft(); d.questions = d.questions.filter(function (x) { return x.id !== q.id; }); saveDraft(d); }
+
+  // ---- upload / download
+  function download(name, text, mime) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: mime })); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+  }
+  var stamp = function () { return new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-'); };
+  function csvCell(v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function allQuestions() { var seen = {}, out = []; draft().questions.concat(App.live().questions).forEach(function (q) { if (!seen[q.id]) { seen[q.id] = 1; out.push(q); } }); return out; }
+  function downloadCSV() {
+    var qs = allQuestions(), rows = [['Submitted at', 'Center', 'Surveyor', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; }))];
+    S().responses.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
+      rows.push([new Date(r.ts).toISOString(), r.center, r.surveyor, r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { return r.answers ? r.answers[q.id] : ''; })));
+    });
+    download('survey-data-' + stamp() + '.csv', '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'), 'text/csv'); L('Data downloaded (CSV)');
+  }
+  function downloadJSON() { download('survey-backup-' + stamp() + '.json', JSON.stringify(S(), null, 2), 'application/json'); L('Full backup downloaded (JSON)'); }
+  function exportSettings() { download('survey-settings-' + stamp() + '.json', JSON.stringify(draft(), null, 2), 'application/json'); }
+  function importSettings(file) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var j = JSON.parse(rd.result);
+        if (!j || !Array.isArray(j.questions)) throw new Error('bad');
+        var qs = j.questions.slice(0, 100).map(function (q) {
+          return { id: /^[\w-]{1,64}$/.test(q.id || '') ? q.id : 'q' + uid(), label: String(q.label || 'Question').slice(0, 200), type: TYPES.indexOf(q.type) >= 0 ? q.type : 'text', options: Array.isArray(q.options) ? q.options.map(function (o) { return String(o).slice(0, 100); }).slice(0, 50) : [] };
+        });
+        saveDraft({ title: String(j.title || 'Survey').slice(0, 200), questions: qs });
+        say('Settings file loaded as a draft. Press "Publish settings to surveyors" to send it.');
+      } catch (e) { say('That file is not a valid settings file.'); }
+      App.request();
+    };
+    rd.readAsText(file);
+  }
+
+  // ---- centers / surveyors / names
+  function addSession() { var id = uid(); App.set('sessions', id, { center: 'New center', surveyor: '', created: Date.now() }); L('New center created'); open[id] = true; }
+  function setSession(s, f, v) { v = v.trim(); if (s[f] === v) return; var o = {}; o[f] = v; App.set('sessions', s.id, o); L((f === 'center' ? 'Center set to ' : 'Surveyor set to ') + (v || 'nobody') + (f === 'surveyor' ? ' at ' + s.center : '')); }
+  function delSession(s) {
+    var ops = [{ op: 'del', col: 'sessions', id: s.id }];
+    S().participants.filter(function (p) { return p.sessionId === s.id; }).forEach(function (p) { ops.push({ op: 'del', col: 'participants', id: p.id }); });
+    S().responses.filter(function (r) { return r.sessionId === s.id; }).forEach(function (r) { ops.push({ op: 'del', col: 'responses', id: r.id }); });
+    App.send(ops); L('Center ' + s.center + ' removed');
+  }
+  function addName(s, name) { name = name.trim(); if (!name) return; App.set('participants', uid(), { name: name, sessionId: s.id, ts: Date.now() }); L(name + ' added at ' + s.center); }
+  function renameName(p, n) {
+    n = n.trim(); if (!n || n === p.name) return;
+    var ops = [{ op: 'set', col: 'participants', id: p.id, data: { name: n } }];
+    S().responses.filter(function (r) { return r.participantId === p.id; }).forEach(function (r) { ops.push({ op: 'set', col: 'responses', id: r.id, data: { name: n } }); });
+    App.send(ops); L(p.name + ' renamed to ' + n);
+  }
+  function removeName(p) {
+    var ops = [{ op: 'del', col: 'participants', id: p.id }];
+    S().responses.filter(function (r) { return r.participantId === p.id; }).forEach(function (r) { ops.push({ op: 'del', col: 'responses', id: r.id }); });
+    App.send(ops); L(p.name + ' removed');
+  }
+  function sample() {
+    var a = uid(), b = uid(), n = Date.now(), ops = [];
+    ops.push({ op: 'set', col: 'sessions', id: a, data: { center: 'Center A', surveyor: 'Surveyor 1', created: n } });
+    ops.push({ op: 'set', col: 'sessions', id: b, data: { center: 'Center B', surveyor: 'Surveyor 2', created: n } });
+    ['Name 1', 'Name 2', 'Name 3'].forEach(function (x) { ops.push({ op: 'set', col: 'participants', id: uid(), data: { name: x, sessionId: a, ts: n } }); });
+    ['Name 4', 'Name 5'].forEach(function (x) { ops.push({ op: 'set', col: 'participants', id: uid(), data: { name: x, sessionId: b, ts: n } }); });
+    var qs = [{ id: 'q' + uid(), label: 'Question 1 (text)', type: 'text', options: [] }, { id: 'q' + uid(), label: 'Question 2 (number)', type: 'number', options: [] }, { id: 'q' + uid(), label: 'Question 3 (yes / no)', type: 'yesno', options: [] }];
+    ops.push({ op: 'set', col: 'config', id: 'draft', data: { title: 'Survey', questions: qs } });
+    ops.push({ op: 'set', col: 'config', id: 'live', data: { title: 'Survey', questions: qs } });
+    App.send(ops); L('Sample data loaded');
+  }
+
+  function rosterRow(p) {
+    var done = S().responses.some(function (r) { return r.participantId === p.id; });
+    return h('div', { class: 'li' }, [h('input', { class: 'n', value: p.name, onchange: function (e) { renameName(p, e.target.value); } }),
+      h('span', { class: 'pill' + (done ? ' ok' : '') }, [done ? 'Submitted' : 'Pending']), h('button', { class: 'b x', onclick: function () { removeName(p); } }, ['Remove'])]);
+  }
+  function addBox(s) {
+    var i = h('input', { placeholder: 'Add a name', 'data-k': 'add-' + s.id }), go = function () { addName(s, i.value); i.value = ''; };
+    i.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    return h('div', { class: 'row', style: 'margin-top:10px' }, [i, h('button', { class: 'b p', onclick: go }, ['Add'])]);
+  }
+  function summary(q) {
+    var vals = S().responses.map(function (r) { return r.answers && r.answers[q.id]; }).filter(function (v) { return v !== undefined && v !== ''; });
+    var c = h('div', { class: 'li', style: 'display:block' }, [h('b', {}, [q.label]), h('span', { class: 'mu' }, ['  - ' + vals.length + ' answers'])]);
+    if (q.type === 'number' && vals.length) { var n = vals.map(Number), avg = n.reduce(function (a, b) { return a + b; }, 0) / n.length; c.appendChild(h('div', { class: 'mu' }, ['Average ' + avg.toFixed(1) + ' - min ' + Math.min.apply(0, n) + ' - max ' + Math.max.apply(0, n)])); }
+    else if (q.type === 'choice' || q.type === 'yesno') { var cnt = {}; vals.forEach(function (v) { cnt[v] = (cnt[v] || 0) + 1; }); Object.keys(cnt).forEach(function (k) { c.appendChild(h('div', { class: 'mu' }, [k + ': ' + cnt[k]])); c.appendChild(h('div', { class: 'bar' }, [h('i', { style: 'width:' + Math.round(cnt[k] * 100 / vals.length) + '%' })])); }); }
+    return c;
+  }
+
+  function render() {
+    var app = document.getElementById('app'); app.textContent = '';
+    if (!App.loaded) { app.appendChild(h('div', { class: 'empty' }, ['Loading...'])); return; }
+    var d = draft(), live = App.live(), dirty = !same(d, live), rs = S().responses, pr = rs.filter(function (r) { return r.present; }).length;
+    var stat = function (v, l) { return h('div', { class: 'stat' }, [h('b', {}, [v]), h('span', {}, [l])]); };
+    if (flash) app.appendChild(h('div', { class: 'okmsg' }, [flash]));
+    app.appendChild(h('div', { class: 'stats' }, [stat(S().sessions.length, 'Centers'), stat(S().participants.length, 'Names listed'), stat(rs.length, 'Responses received'), stat(rs.length ? Math.round(pr * 100 / rs.length) + '%' : '-', 'Present rate')]));
+
+    var file = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: function (e) { if (e.target.files[0]) importSettings(e.target.files[0]); e.target.value = ''; } });
+    app.appendChild(h('div', { class: 'card' }, [h('div', { class: 'row sp' }, [
+      h('div', { class: 'row' }, [h('button', { class: 'b p', onclick: publish }, ['Publish settings to surveyors']), h('span', { class: 'pill ' + (dirty ? 'no' : 'ok') }, [dirty ? 'Unpublished changes' : 'Surveyors are up to date']),
+        h('button', { class: 'b', onclick: function () { file.click(); } }, ['Upload settings file']), file, h('button', { class: 'b', onclick: exportSettings }, ['Save settings file'])]),
+      h('div', { class: 'row' }, [h('button', { class: 'b p', onclick: downloadCSV }, ['Download data (CSV)']), h('button', { class: 'b', onclick: downloadJSON }, ['Download backup (JSON)'])])])]));
+
+    var g = h('div', { class: 'g2' }), left = h('div'), right = h('div');
+    var qb = h('div', { class: 'card' }, [h('h2', {}, ['Survey form (what the surveyor fills in)']),
+      h('input', { value: d.title, placeholder: 'Survey title', style: 'width:100%', onchange: function (e) { var x = draft(); x.title = e.target.value; saveDraft(x); } })]);
+    d.questions.forEach(function (q) {
+      qb.appendChild(h('div', { class: 'qrow' }, [h('input', { value: q.label, onchange: function (e) { editQ(q, 'label', e.target.value); } }),
+        h('div', { class: 'row' }, [h('select', { onchange: function (e) { editQ(q, 'type', e.target.value); } }, TYPES.map(function (t, i) { var o = h('option', { value: t }, [TYPE_NAMES[i]]); if (q.type === t) o.selected = true; return o; })),
+          q.type === 'choice' ? h('input', { value: (q.options || []).join(', '), placeholder: 'Options, comma separated', onchange: function (e) { editQ(q, 'options', e.target.value); } }) : null,
+          h('button', { class: 'b x', onclick: function () { delQ(q); } }, ['Remove'])])]));
+    });
+    qb.appendChild(h('div', { style: 'margin-top:10px' }, [h('button', { class: 'b p', onclick: addQ }, ['+ Add question'])]));
+    left.appendChild(qb);
+
+    left.appendChild(h('div', { class: 'card' }, [h('div', { class: 'row sp' }, [h('h2', { style: 'margin:0' }, ['Centers, surveyors and names']),
+      h('div', { class: 'row' }, [S().sessions.length ? null : h('button', { class: 'b', onclick: sample }, ['Load sample data']), h('button', { class: 'b p', onclick: addSession }, ['+ New center'])])])]));
+    S().sessions.forEach(function (s) {
+      var ro = App.roster(s), n = App.responsesOf(s).length, pct = ro.length ? Math.round(n * 100 / ro.length) : 0, op = !!open[s.id];
+      var c = h('div', { class: 'card' }, [
+        h('div', { class: 'row' }, [h('input', { value: s.center, placeholder: 'Center', 'aria-label': 'Center', onchange: function (e) { setSession(s, 'center', e.target.value); } }),
+          h('input', { value: s.surveyor || '', placeholder: 'Surveyor name', 'aria-label': 'Surveyor', onchange: function (e) { setSession(s, 'surveyor', e.target.value); } })]),
+        h('div', { class: 'bar' }, [h('i', { style: 'width:' + pct + '%' })]),
+        h('div', { class: 'row sp', style: 'margin-top:8px' }, [h('span', { class: 'mu' }, [n + ' / ' + ro.length + ' submitted']),
+          h('div', { class: 'row' }, [h('button', { class: 'b', onclick: function () { open[s.id] = !op; App.request(); } }, [op ? 'Hide names' : 'Manage names']), h('button', { class: 'b x', onclick: function () { delSession(s); } }, ['Delete'])])])]);
+      if (op) { var w = h('div', { style: 'margin-top:8px' }); ro.forEach(function (p) { w.appendChild(rosterRow(p)); }); w.appendChild(addBox(s)); c.appendChild(w); }
+      left.appendChild(c);
+    });
+
+    var sm = h('div', { class: 'card' }, [h('h2', {}, ['Answer summary'])]);
+    if (!live.questions.length) sm.appendChild(h('div', { class: 'mu' }, ['No published questions yet.']));
+    live.questions.forEach(function (q) { sm.appendChild(summary(q)); }); right.appendChild(sm);
+    var f = h('div', { class: 'card feed' }, [h('h2', {}, ['Live activity'])]);
+    var it = S().log.slice().sort(function (a, b) { return b.ts - a.ts; }).slice(0, 25);
+    if (!it.length) f.appendChild(h('div', { class: 'mu' }, ['Nothing yet.']));
+    it.forEach(function (l) { f.appendChild(h('div', {}, [h('b', {}, [l.by + ': ']), l.text, h('div', { class: 'mu', style: 'border:0;padding:0' }, [new Date(l.ts).toLocaleTimeString()])])); });
+    right.appendChild(f); g.appendChild(left); g.appendChild(right); app.appendChild(g);
+
+    var qs = allQuestions(), tb = h('table', {}, [h('tr', {}, ['Time', 'Center', 'Surveyor', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; })).concat(['']).map(function (x) { return h('th', {}, [x]); }))]);
+    rs.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (r) {
+      tb.appendChild(h('tr', {}, [new Date(r.ts).toLocaleString(), r.center, r.surveyor || '-', r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { var v = r.answers && r.answers[q.id]; return v === undefined || v === '' ? '-' : v; })).map(function (x) { return h('td', {}, [x]); })
+        .concat([h('td', {}, [h('button', { class: 'b x', onclick: function () { App.del('responses', r.id); L('Response of ' + r.name + ' deleted'); } }, ['Delete'])])])));
+    });
+    var rc = h('div', { class: 'card' }, [h('h2', {}, ['Responses (live)'])]);
+    if (!rs.length) rc.appendChild(h('div', { class: 'mu' }, ['No responses yet. They appear here as soon as a surveyor submits.'])); else rc.appendChild(h('div', { class: 'scroll' }, [tb]));
+    app.appendChild(rc);
+  }
+  App.start(render);
+})();
+</script></body></html>

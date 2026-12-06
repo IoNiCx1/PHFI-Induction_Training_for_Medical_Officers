@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surveyor App</title><link rel="stylesheet" href="/style.css"></head>
+<body><div class="wrap">
+<header><h1 id="ttl">Surveyor App</h1><span class="status" id="status"></span></header>
+<div id="app"></div></div>
+<script src="/common.js"></script>
+<script>
+(function () {
+  var h = App.h, uid = App.uid, S = function () { return App.state; };
+  var sel = null, msg = '', draft = { pid: '', present: true, answers: {}, editId: null };
+  try { sel = localStorage.getItem('sid'); } catch (e) {}
+
+  var me = function (s) { return 'Surveyor' + (s && s.surveyor ? ' ' + s.surveyor : ''); };
+  var mt = null;
+  function say(t) { msg = t; clearTimeout(mt); mt = setTimeout(function () { msg = ''; App.request(); }, 5000); }
+  function resetDraft() { draft = { pid: '', present: true, answers: {}, editId: null }; }
+
+  function addName(s, name) {
+    name = name.trim(); if (!name) return;
+    App.set('participants', uid(), { name: name, sessionId: s.id, ts: Date.now() });
+    App.log(me(s), name + ' added at ' + s.center);
+  }
+  function renameName(p, s, n) {
+    n = n.trim(); if (!n || n === p.name) return;
+    var ops = [{ op: 'set', col: 'participants', id: p.id, data: { name: n } }];
+    S().responses.filter(function (r) { return r.participantId === p.id; }).forEach(function (r) { ops.push({ op: 'set', col: 'responses', id: r.id, data: { name: n } }); });
+    App.send(ops); App.log(me(s), p.name + ' renamed to ' + n);
+  }
+  function removeName(p, s) {
+    var ops = [{ op: 'del', col: 'participants', id: p.id }];
+    S().responses.filter(function (r) { return r.participantId === p.id; }).forEach(function (r) { ops.push({ op: 'del', col: 'responses', id: r.id }); });
+    if (draft.pid === p.id) resetDraft();
+    App.send(ops); App.log(me(s), p.name + ' removed from ' + s.center);
+  }
+  function pick(id) {
+    var r = S().responses.find(function (x) { return x.participantId === id && x.sessionId === sel; });
+    draft = r ? { pid: id, present: r.present, answers: Object.assign({}, r.answers), editId: r.id } : { pid: id, present: true, answers: {}, editId: null };
+    App.request();
+  }
+  function submit(s) {
+    var p = S().participants.find(function (x) { return x.id === draft.pid; });
+    if (!p) { say('Choose a name first.'); App.request(); return; }
+    App.set('responses', draft.editId || uid(), { sessionId: s.id, participantId: p.id, name: p.name, center: s.center, surveyor: s.surveyor || '', present: draft.present, answers: draft.answers, ts: Date.now() });
+    App.log(me(s), p.name + ' - response ' + (draft.editId ? 'updated' : 'submitted') + ' at ' + s.center);
+    say('Saved response for ' + p.name + '.'); resetDraft(); App.request();
+  }
+
+  function qInput(q) {
+    var v = draft.answers[q.id], set = function (x) { draft.answers[q.id] = x; };
+    var w = h('div', { class: 'fq' }, [h('label', {}, [q.label])]);
+    if (q.type === 'yesno') {
+      w.appendChild(h('div', { class: 'seg' }, ['Yes', 'No'].map(function (o) { return h('button', { type: 'button', class: (v === o ? 'on' : '') + (o === 'No' ? ' no' : ''), onclick: function () { set(o); App.request(); } }, [o]); })));
+    } else if (q.type === 'choice') {
+      w.appendChild(h('select', { onchange: function (e) { set(e.target.value); } }, [h('option', { value: '' }, ['Select...'])].concat((q.options || []).map(function (o) { var op = h('option', { value: o }, [o]); if (v === o) op.selected = true; return op; }))));
+    } else {
+      w.appendChild(h('input', { type: q.type === 'number' ? 'number' : 'text', value: v === undefined ? '' : v, placeholder: 'Your answer', oninput: function (e) { set(e.target.value); } }));
+    }
+    return w;
+  }
+
+  function render() {
+    var app = document.getElementById('app'); app.textContent = '';
+    var cfg = App.live(); document.getElementById('ttl').textContent = cfg.title;
+    document.title = cfg.title;
+    if (!App.loaded) { app.appendChild(h('div', { class: 'empty' }, ['Loading...'])); return; }
+    if (msg) app.appendChild(h('div', { class: 'okmsg' }, [msg]));
+    var sessions = S().sessions;
+    if (!sessions.length) { app.appendChild(h('div', { class: 'card empty' }, ['Nothing assigned yet. The dashboard sets up the surveyor and center.'])); return; }
+    if (!sel || !sessions.some(function (s) { return s.id === sel; })) sel = sessions[0].id;
+    var s = sessions.find(function (x) { return x.id === sel; }), roster = App.roster(s), resp = App.responsesOf(s);
+
+    app.appendChild(h('div', { class: 'card' }, [h('h2', {}, ['My assignment']),
+      h('select', { onchange: function (e) { sel = e.target.value; try { localStorage.setItem('sid', sel); } catch (x) {} resetDraft(); App.request(); } },
+        sessions.map(function (x) { var o = h('option', { value: x.id }, [x.center + ' - ' + (x.surveyor || 'no surveyor set')]); if (x.id === sel) o.selected = true; return o; })),
+      h('p', { class: 'mu' }, ['Surveyor: ' + (s.surveyor || 'not set') + ' - Center: ' + s.center + ' - ' + resp.length + ' of ' + roster.length + ' submitted'])]));
+
+    var f = h('div', { class: 'card' }, [h('h2', {}, [cfg.title])]);
+    if (!roster.length) f.appendChild(h('div', { class: 'empty' }, ['Add a name below to start.']));
+    else {
+      f.appendChild(h('div', { class: 'fq' }, [h('label', {}, ['Name']), h('select', { onchange: function (e) { pick(e.target.value); } },
+        [h('option', { value: '' }, ['Select name...'])].concat(roster.map(function (r) { var o = h('option', { value: r.id }, [r.name + (resp.some(function (x) { return x.participantId === r.id; }) ? ' (done)' : '')]); if (r.id === draft.pid) o.selected = true; return o; })))]));
+      if (draft.pid) {
+        f.appendChild(h('div', { class: 'fq' }, [h('label', {}, ['Attendance']), h('div', { class: 'seg' }, [
+          h('button', { type: 'button', class: draft.present ? 'on' : '', onclick: function () { draft.present = true; App.request(); } }, ['Present']),
+          h('button', { type: 'button', class: draft.present ? '' : 'on no', onclick: function () { draft.present = false; App.request(); } }, ['Absent'])])]));
+        cfg.questions.forEach(function (q) { f.appendChild(qInput(q)); });
+        f.appendChild(h('div', { class: 'row' }, [h('button', { class: 'b p', onclick: function () { submit(s); } }, [draft.editId ? 'Update response' : 'Submit response']),
+          draft.editId ? h('button', { class: 'b', onclick: function () { resetDraft(); App.request(); } }, ['Cancel']) : null]));
+      }
+    }
+    app.appendChild(f);
+
+    var r = h('div', { class: 'card' }, [h('h2', {}, ['Names at this center'])]);
+    roster.forEach(function (p) {
+      var done = resp.some(function (x) { return x.participantId === p.id; });
+      r.appendChild(h('div', { class: 'li' }, [h('input', { class: 'n', value: p.name, onchange: function (e) { renameName(p, s, e.target.value); } }),
+        h('span', { class: 'pill' + (done ? ' ok' : '') }, [done ? 'Submitted' : 'Pending']), h('button', { class: 'b x', onclick: function () { removeName(p, s); } }, ['Remove'])]));
+    });
+    var inp = h('input', { placeholder: 'Add a name', 'data-k': 'add-' + s.id });
+    var go = function () { addName(s, inp.value); inp.value = ''; };
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    r.appendChild(h('div', { class: 'row', style: 'margin-top:10px' }, [inp, h('button', { class: 'b p', onclick: go }, ['Add'])]));
+    app.appendChild(r);
+
+    var m = h('div', { class: 'card' }, [h('h2', {}, ['My submitted responses (' + resp.length + ')'])]);
+    if (!resp.length) m.appendChild(h('div', { class: 'mu' }, ['Nothing submitted yet.']));
+    resp.forEach(function (x) {
+      m.appendChild(h('div', { class: 'li' }, [h('span', { class: 'n' }, [x.name]), h('span', { class: 'pill ' + (x.present ? 'ok' : 'no') }, [x.present ? 'Present' : 'Absent']),
+        h('button', { class: 'b', onclick: function () { pick(x.participantId); window.scrollTo(0, 0); } }, ['Edit']),
+        h('button', { class: 'b x', onclick: function () { App.del('responses', x.id); App.log(me(s), 'Response of ' + x.name + ' deleted'); } }, ['Delete'])]));
+    });
+    app.appendChild(m);
+  }
+  App.start(render);
+})();
+</script></body></html>
