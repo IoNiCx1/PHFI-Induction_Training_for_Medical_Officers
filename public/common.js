@@ -58,7 +58,7 @@
     renderFn();
     document.querySelectorAll('input[data-k]').forEach(function (i) {
       if (keep[i.dataset.k]) i.value = keep[i.dataset.k];
-      if (fk && i.dataset.k === fk) i.focus();
+      if (fk && i.dataset.k === fk) { i.focus(); try { var l = i.value.length; i.setSelectionRange(l, l); } catch (e) {} }
     });
   }
   function flush() { if (pending && !blocked()) { pending = false; doRender(); } }

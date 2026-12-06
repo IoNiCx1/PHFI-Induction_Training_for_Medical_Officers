@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Survey Insights</title>
+<style>
+:root{--bg:#f3f5fb;--card:#fff;--tx:#14171f;--mu:#6b7280;--bd:#e6e9f2;--ac:#4f46e5;--ac2:#06b6d4;--ok:#10b981;--no:#f43f5e;--sh:0 1px 2px rgba(20,23,31,.04),0 8px 24px rgba(20,23,31,.06);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d1017;--card:#161b26;--tx:#eaedf5;--mu:#98a1b5;--bd:#252c3b;--ac:#818cf8;--ac2:#22d3ee;--ok:#34d399;--no:#fb7185;--sh:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.hero{background:linear-gradient(135deg,#4f46e5 0%,#7c3aed 45%,#06b6d4 100%);color:#fff;padding:26px 16px 70px}
+.in{max-width:1180px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+.hero h1{margin:0;font-size:26px;letter-spacing:-.02em}.hero p{margin:4px 0 0;opacity:.85;font-size:14px}
+.nav{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.nav a,.nav button{font:inherit;font-size:13px;color:#fff;text-decoration:none;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);padding:7px 13px;border-radius:999px;cursor:pointer}
+.nav a:hover,.nav button:hover{background:rgba(255,255,255,.28)}
+.status{font-size:13px;opacity:.95}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fca5a5;margin-right:6px}.dot.on{background:#86efac;box-shadow:0 0 0 4px rgba(134,239,172,.25)}
+main{max-width:1180px;margin:-48px auto 40px;padding:0 16px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--sh);padding:18px;margin-bottom:16px}
+.card h2{margin:0 0 4px;font-size:16px;letter-spacing:-.01em}.sub{color:var(--mu);font-size:13px;margin:0 0 14px}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+.filters label{display:block;font-size:12px;color:var(--mu);margin-bottom:4px;font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+select,input{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:9px 10px}
+select:focus,input:focus{outline:2px solid var(--ac);outline-offset:1px}
+.btn{font:inherit;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:10px;padding:9px 12px;cursor:pointer;width:100%}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--card);border:1px solid var(--bd);border-radius:18px;box-shadow:var(--sh);padding:16px 18px;position:relative;overflow:hidden}
+.kpi:before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,var(--ac))}
+.kpi span{font-size:12px;color:var(--mu);font-weight:600;text-transform:uppercase;letter-spacing:.05em}
+.kpi b{display:block;font-size:32px;line-height:1.15;letter-spacing:-.03em;margin-top:2px}.kpi small{color:var(--mu);font-size:12px}
+.g{display:grid;grid-template-columns:1fr;gap:16px}@media(min-width:900px){.g.a{grid-template-columns:1.7fr 1fr}.g.q{grid-template-columns:1fr 1fr}}
+.seg{display:inline-flex;background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:3px;gap:2px;flex-wrap:wrap;margin-bottom:14px}
+.seg button{font:inherit;font-size:13px;border:0;background:none;color:var(--mu);padding:6px 14px;border-radius:9px;cursor:pointer}
+.seg button.on{background:var(--ac);color:#fff}
+.bk{display:grid;grid-template-columns:minmax(90px,170px) 1fr auto;gap:12px;align-items:center;padding:9px 8px;border-radius:10px;cursor:pointer}
+.bk:hover{background:var(--bg)}.bk .nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track{height:14px;background:var(--bg);border-radius:8px;overflow:hidden;display:flex}
+.track i{display:block;height:100%}.i-ok{background:linear-gradient(90deg,#10b981,#34d399)}.i-no{background:linear-gradient(90deg,#fb7185,#f43f5e)}.i-ac{background:linear-gradient(90deg,var(--ac),var(--ac2))}
+.bk .ct{font-size:13px;color:var(--mu);text-align:right;white-space:nowrap}.bk .ct b{color:var(--tx)}
+.leg{display:flex;gap:14px;font-size:12px;color:var(--mu);margin-bottom:8px}.leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
+.pill{font-size:11px;padding:2px 9px;border-radius:999px;background:var(--bg);border:1px solid var(--bd);color:var(--mu);margin-left:8px;font-weight:500}
+.qa{margin-bottom:0}.stat3{display:flex;gap:18px;margin:6px 0 10px;flex-wrap:wrap}.stat3 div{font-size:12px;color:var(--mu)}.stat3 b{display:block;font-size:22px;color:var(--tx);letter-spacing:-.02em}
+.hist{display:flex;align-items:flex-end;gap:4px;height:64px}.hist i{flex:1;background:linear-gradient(180deg,var(--ac2),var(--ac));border-radius:5px 5px 0 0;min-height:3px}
+.quote{font-size:13px;padding:7px 10px;border-radius:10px;background:var(--bg);margin-top:6px;overflow-wrap:anywhere}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:9px 10px;border-top:1px solid var(--bd);white-space:nowrap}th{color:var(--mu);font-weight:600;border-top:0;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+tr:hover td{background:var(--bg)}
+.tag{font-size:12px;padding:2px 9px;border-radius:999px;font-weight:600}.tag.ok{background:rgba(16,185,129,.14);color:var(--ok)}.tag.no{background:rgba(244,63,94,.14);color:var(--no)}
+.empty{text-align:center;color:var(--mu);padding:40px 10px}
+.donutw{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%}
+svg text{fill:var(--mu);font:11px system-ui,sans-serif}
+</style></head>
+<body>
+<div class="hero"><div class="in">
+  <div class="top">
+    <div><h1 id="ttl">Survey Insights</h1><p>Live view of everything collected - filter by date, batch, center and surveyor</p></div>
+    <div class="nav"><span class="status" id="status"></span><a href="/dashboard">Dashboard</a><a href="/survey">Surveyor app</a><button id="csv">Download filtered CSV</button></div>
+  </div>
+</div></div>
+<main><div id="app"></div></main>
+<script src="/common.js"></script>
+<script>
+(function () {
+  var h = App.h, S = function () { return App.state; };
+  var F = { center: '', surveyor: '', date: '', batch: '', att: '', q: '', all: false }, by = 'center';
+  var FIELDS = [['center', 'Center'], ['surveyor', 'Surveyor'], ['date', 'Date'], ['batch', 'Batch']], NONE = '(not set)';
+  var NS = 'http://www.w3.org/2000/svg';
+  function sv(tag, a, k) { var e = document.createElementNS(NS, tag); for (var x in a) e.setAttribute(x, a[x]); (k || []).forEach(function (c) { e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); }); return e; }
+  var pretty = function (f, v) { return !v ? NONE : f === 'date' ? App.fmtDate(v) : f === 'batch' ? App.batchName(v) : v; };
+  var pct = function (a, b) { return b ? Math.round(a * 100 / b) : 0; };
+
+  function uniq(f) {
+    var m = {}; S().responses.concat(S().sessions).forEach(function (x) { if (x[f]) m[x[f]] = 1; });
+    var k = Object.keys(m); return f === 'batch' ? k.sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); }) : k.sort();
+  }
+  function match(r) {
+    if (F.center && r.center !== F.center) return false; if (F.surveyor && r.surveyor !== F.surveyor) return false;
+    if (F.date && r.date !== F.date) return false; if (F.batch && r.batch !== F.batch) return false;
+    if (F.att === 'present' && !r.present) return false; if (F.att === 'absent' && r.present) return false;
+    if (F.q && (r.name || '').toLowerCase().indexOf(F.q.toLowerCase()) < 0) return false; return true;
+  }
+  function questions() {
+    var seen = {}, out = [], d = App.cfg('draft');
+    ((d && d.questions) || []).concat(App.live().questions).forEach(function (q) { if (!seen[q.id]) { seen[q.id] = 1; out.push(q); } }); return out;
+  }
+  function group(list, f) {
+    var m = {}; list.forEach(function (r) { var k = r[f] || ''; var g = m[k] || (m[k] = { key: k, n: 0, p: 0 }); g.n++; if (r.present) g.p++; });
+    var a = Object.keys(m).map(function (k) { return m[k]; });
+    return f === 'date' ? a.sort(function (x, y) { return x.key < y.key ? -1 : 1; }) : a.sort(function (x, y) { return y.n - x.n; });
+  }
+
+  // ---------- pieces
+  function kpi(label, val, sub, color) { return h('div', { class: 'kpi', style: '--c:' + color }, [h('span', {}, [label]), h('b', {}, [val]), h('small', {}, [sub])]); }
+
+  function trend(list) {
+    var g = group(list.filter(function (r) { return r.date; }), 'date').slice(-30);
+    var c = h('div', { class: 'card' }, [h('h2', {}, ['Responses by date']), h('p', { class: 'sub' }, ['Present and absent per day'])]);
+    if (!g.length) { c.appendChild(h('div', { class: 'empty' }, ['No dated responses in this view.'])); return c; }
+    var W = 640, H = 240, L = 34, B = 36, T = 10, R = 8, pw = W - L - R, ph = H - T - B;
+    var mx = Math.max.apply(0, g.map(function (x) { return x.n; })), top = Math.max(4, Math.ceil(mx / 4) * 4);
+    var s = sv('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', role: 'img' });
+    for (var i = 0; i <= 4; i++) { var y = T + ph - ph * i / 4; s.appendChild(sv('line', { x1: L, x2: W - R, y1: y, y2: y, stroke: 'var(--bd)' })); s.appendChild(sv('text', { x: L - 6, y: y + 4, 'text-anchor': 'end' }, [String(top * i / 4)])); }
+    var slot = pw / g.length, bw = Math.min(40, slot * .62), step = Math.ceil(g.length / 9);
+    g.forEach(function (x, i) {
+      var cx = L + slot * i + slot / 2, hp = ph * x.p / top, ha = ph * (x.n - x.p) / top, yb = T + ph;
+      s.appendChild(sv('rect', { x: cx - bw / 2, y: yb - hp, width: bw, height: hp, rx: 3, fill: 'var(--ok)' }, [sv('title', {}, [App.fmtDate(x.key) + ': ' + x.p + ' present'])]));
+      if (ha > 0) s.appendChild(sv('rect', { x: cx - bw / 2, y: yb - hp - ha, width: bw, height: ha, rx: 3, fill: 'var(--no)' }, [sv('title', {}, [App.fmtDate(x.key) + ': ' + (x.n - x.p) + ' absent'])]));
+      if (i % step === 0) s.appendChild(sv('text', { x: cx, y: H - 14, 'text-anchor': 'middle' }, [new Date(x.key + 'T00:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short' })]));
+    });
+    c.appendChild(h('div', { class: 'leg' }, [h('span', {}, [h('i', { style: 'background:var(--ok)' }), 'Present']), h('span', {}, [h('i', { style: 'background:var(--no)' }), 'Absent'])]));
+    c.appendChild(s); return c;
+  }
+
+  function donut(list) {
+    var n = list.length, p = list.filter(function (r) { return r.present; }).length, rate = pct(p, n), C = 2 * Math.PI * 54;
+    var s = sv('svg', { viewBox: '0 0 140 140', width: '180', height: '180' }, [
+      sv('circle', { cx: 70, cy: 70, r: 54, fill: 'none', stroke: n ? 'var(--no)' : 'var(--bd)', 'stroke-width': 16 }),
+      sv('circle', { cx: 70, cy: 70, r: 54, fill: 'none', stroke: 'var(--ok)', 'stroke-width': 16, 'stroke-linecap': 'butt', 'stroke-dasharray': (C * (n ? p / n : 0)) + ' ' + C, transform: 'rotate(-90 70 70)' }),
+      sv('text', { x: 70, y: 70, 'text-anchor': 'middle', style: 'font:700 26px system-ui;fill:var(--tx)' }, [n ? rate + '%' : '-']),
+      sv('text', { x: 70, y: 88, 'text-anchor': 'middle' }, ['present'])]);
+    return h('div', { class: 'card' }, [h('h2', {}, ['Attendance']), h('p', { class: 'sub' }, ['Present vs absent in this view']), h('div', { class: 'donutw' }, [s,
+      h('div', { class: 'leg', style: 'margin:10px 0 0' }, [h('span', {}, [h('i', { style: 'background:var(--ok)' }), p + ' present']), h('span', {}, [h('i', { style: 'background:var(--no)' }), (n - p) + ' absent'])])])]);
+  }
+
+  function breakdown(list) {
+    var c = h('div', { class: 'card' }, [h('h2', {}, ['Breakdown']), h('p', { class: 'sub' }, ['Click any row to filter everything by it'])]);
+    c.appendChild(h('div', { class: 'seg' }, FIELDS.map(function (f) { return h('button', { class: by === f[0] ? 'on' : '', onclick: function () { by = f[0]; App.request(); } }, [f[1] + '-wise']); })));
+    c.appendChild(h('div', { class: 'leg' }, [h('span', {}, [h('i', { style: 'background:var(--ok)' }), 'Present']), h('span', {}, [h('i', { style: 'background:var(--no)' }), 'Absent'])]));
+    var g = group(list, by), mx = Math.max.apply(0, g.map(function (x) { return x.n; })) || 1;
+    if (!g.length) c.appendChild(h('div', { class: 'empty' }, ['Nothing to show for these filters.']));
+    g.forEach(function (x) {
+      c.appendChild(h('div', { class: 'bk', title: 'Filter by ' + pretty(by, x.key), onclick: function () { if (x.key) { F[by] = x.key; App.request(); } } }, [
+        h('div', { class: 'nm' }, [pretty(by, x.key)]),
+        h('div', { class: 'track' }, [h('i', { class: 'i-ok', style: 'width:' + (x.p * 100 / mx) + '%' }), h('i', { class: 'i-no', style: 'width:' + ((x.n - x.p) * 100 / mx) + '%' })]),
+        h('div', { class: 'ct' }, [h('b', {}, [x.n]), ' responses - ' + pct(x.p, x.n) + '% present'])]));
+    });
+    return c;
+  }
+
+  function qcard(q, list) {
+    var vals = list.map(function (r) { return r.answers && r.answers[q.id]; }).filter(function (v) { return v !== undefined && v !== ''; });
+    var c = h('div', { class: 'card qa' }, [h('h2', {}, [q.label, h('span', { class: 'pill' }, [vals.length + ' answers'])])]);
+    if (!vals.length) { c.appendChild(h('p', { class: 'sub' }, ['No answers yet in this view.'])); return c; }
+    if (q.type === 'yesno' || q.type === 'choice') {
+      var cnt = {}; vals.forEach(function (v) { cnt[v] = (cnt[v] || 0) + 1; });
+      var ks = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; }), mx = cnt[ks[0]];
+      c.appendChild(h('div', { style: 'height:8px' }));
+      ks.forEach(function (k) { c.appendChild(h('div', { class: 'bk', style: 'cursor:default;grid-template-columns:minmax(70px,130px) 1fr auto' }, [h('div', { class: 'nm' }, [k]), h('div', { class: 'track' }, [h('i', { class: 'i-ac', style: 'width:' + (cnt[k] * 100 / mx) + '%' })]), h('div', { class: 'ct' }, [h('b', {}, [cnt[k]]), ' - ' + pct(cnt[k], vals.length) + '%'])])); });
+    } else if (q.type === 'number') {
+      var n = vals.map(Number).filter(function (x) { return !isNaN(x); }).sort(function (a, b) { return a - b; });
+      if (!n.length) { c.appendChild(h('p', { class: 'sub' }, ['No numeric answers.'])); return c; }
+      var sum = n.reduce(function (a, b) { return a + b; }, 0), med = n.length % 2 ? n[(n.length - 1) / 2] : (n[n.length / 2 - 1] + n[n.length / 2]) / 2, f = function (x) { return Math.round(x * 10) / 10; };
+      c.appendChild(h('div', { class: 'stat3' }, [h('div', {}, [h('b', {}, [f(sum / n.length)]), 'Average']), h('div', {}, [h('b', {}, [f(med)]), 'Median']), h('div', {}, [h('b', {}, [f(n[0])]), 'Min']), h('div', {}, [h('b', {}, [f(n[n.length - 1])]), 'Max'])]));
+      var bins = 8, lo = n[0], hi = n[n.length - 1], cs = []; for (var i = 0; i < bins; i++) cs.push(0);
+      n.forEach(function (x) { cs[hi === lo ? 0 : Math.min(bins - 1, Math.floor((x - lo) / (hi - lo) * bins))]++; });
+      var m2 = Math.max.apply(0, cs); c.appendChild(h('div', { class: 'hist' }, cs.map(function (x) { return h('i', { title: x + ' answers', style: 'height:' + (x ? Math.max(6, x * 100 / m2) : 0) + '%' }); })));
+    } else {
+      list.filter(function (r) { var v = r.answers && r.answers[q.id]; return v !== undefined && v !== ''; }).sort(function (a, b) { return b.ts - a.ts; }).slice(0, 5)
+        .forEach(function (r) { c.appendChild(h('div', { class: 'quote' }, [String(r.answers[q.id]), h('span', { style: 'color:var(--mu)' }, [' - ' + r.name])])); });
+    }
+    return c;
+  }
+
+  function csvCell(v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  function exportCSV() {
+    var qs = questions(), rows = [['Submitted at', 'Center', 'Surveyor', 'Date', 'Batch', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; }))];
+    S().responses.filter(match).sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) { rows.push([new Date(r.ts).toISOString(), r.center, r.surveyor, r.date || '', r.batch || '', r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { return r.answers ? r.answers[q.id] : ''; }))); });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n')], { type: 'text/csv' }));
+    a.download = 'survey-filtered-' + new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-') + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  }
+  document.getElementById('csv').onclick = exportCSV;
+
+  function render() {
+    var app = document.getElementById('app'); app.textContent = ''; document.getElementById('ttl').textContent = (App.live().title || 'Survey') + ' Insights';
+    if (!App.loaded) { app.appendChild(h('div', { class: 'card empty' }, ['Loading data...'])); return; }
+    if (!S().responses.length) { app.appendChild(h('div', { class: 'card empty' }, [h('h2', {}, ['No responses yet']), 'As soon as a surveyor submits, charts and breakdowns appear here live.'])); return; }
+
+    // filters
+    var fl = h('div', { class: 'filters' });
+    FIELDS.forEach(function (f) {
+      fl.appendChild(h('div', {}, [h('label', {}, [f[1]]), h('select', { onchange: function (e) { F[f[0]] = e.target.value; App.request(); } },
+        [h('option', { value: '' }, ['All'])].concat(uniq(f[0]).map(function (v) { var o = h('option', { value: v }, [pretty(f[0], v)]); if (F[f[0]] === v) o.selected = true; return o; })))]));
+    });
+    fl.appendChild(h('div', {}, [h('label', {}, ['Attendance']), h('select', { onchange: function (e) { F.att = e.target.value; App.request(); } },
+      [['', 'All'], ['present', 'Present'], ['absent', 'Absent']].map(function (o) { var op = h('option', { value: o[0] }, [o[1]]); if (F.att === o[0]) op.selected = true; return op; }))]));
+    fl.appendChild(h('div', {}, [h('label', {}, ['Search name']), h('input', { value: F.q, placeholder: 'Type a name', 'data-k': 'q', oninput: function (e) { F.q = e.target.value; e.target.setAttribute('value', e.target.value); App.request(); } })]));
+    fl.appendChild(h('div', {}, [h('label', { style: 'visibility:hidden' }, ['.']), h('button', { class: 'btn', onclick: function () { F = { center: '', surveyor: '', date: '', batch: '', att: '', q: '', all: false }; App.request(); } }, ['Reset filters'])]));
+    app.appendChild(h('div', { class: 'card' }, [fl]));
+
+    var list = S().responses.filter(match), n = list.length, p = list.filter(function (r) { return r.present; }).length;
+    // coverage uses assignments that match the date/batch/center/surveyor filters
+    var ss = S().sessions.filter(function (s) { return (!F.center || s.center === F.center) && (!F.surveyor || s.surveyor === F.surveyor) && (!F.date || s.date === F.date) && (!F.batch || s.batch === F.batch); });
+    var names = 0, done = 0; ss.forEach(function (s) { names += App.roster(s).length; done += S().responses.filter(function (r) { return r.sessionId === s.id; }).length; });
+    var centers = {}; list.forEach(function (r) { centers[r.center] = 1; });
+    app.appendChild(h('div', { class: 'kpis' }, [kpi('Responses', n, 'in this view', 'var(--ac)'), kpi('Present rate', n ? pct(p, n) + '%' : '-', p + ' present - ' + (n - p) + ' absent', 'var(--ok)'),
+      kpi('Coverage', names ? Math.min(100, pct(done, names)) + '%' : '-', done + ' of ' + names + ' names surveyed', 'var(--ac2)'), kpi('Still pending', Math.max(0, names - done), 'names not yet surveyed', 'var(--no)'),
+      kpi('Centers', Object.keys(centers).length, 'with responses', '#f59e0b')]));
+
+    if (!n) { app.appendChild(h('div', { class: 'card empty' }, ['No responses match these filters.'])); return; }
+    app.appendChild(h('div', { class: 'g a' }, [trend(list), donut(list)]));
+    app.appendChild(breakdown(list));
+
+    var qs = questions();
+    if (qs.length) { app.appendChild(h('h2', { style: 'margin:22px 4px 12px;font-size:18px' }, ['Answers'])); app.appendChild(h('div', { class: 'g q' }, qs.map(function (q) { return qcard(q, list); }))); }
+
+    var sorted = list.slice().sort(function (a, b) { return b.ts - a.ts; }), shown = F.all ? sorted : sorted.slice(0, 25);
+    var tb = h('table', {}, [h('tr', {}, ['Time', 'Center', 'Surveyor', 'Date', 'Batch', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; })).map(function (x) { return h('th', {}, [x]); }))]);
+    shown.forEach(function (r) {
+      tb.appendChild(h('tr', {}, [h('td', {}, [new Date(r.ts).toLocaleString()]), h('td', {}, [r.center]), h('td', {}, [r.surveyor || '-']), h('td', {}, [r.date ? App.fmtDate(r.date) : '-']), h('td', {}, [r.batch ? App.batchName(r.batch) : '-']), h('td', {}, [r.name]),
+        h('td', {}, [h('span', { class: 'tag ' + (r.present ? 'ok' : 'no') }, [r.present ? 'Present' : 'Absent'])])].concat(qs.map(function (q) { var v = r.answers && r.answers[q.id]; return h('td', {}, [v === undefined || v === '' ? '-' : v]); }))));
+    });
+    var rc = h('div', { class: 'card', style: 'margin-top:16px' }, [h('h2', {}, ['All responses']), h('p', { class: 'sub' }, ['Showing ' + shown.length + ' of ' + sorted.length]), h('div', { class: 'scroll' }, [tb])]);
+    if (sorted.length > 25) rc.appendChild(h('div', { style: 'margin-top:12px;max-width:220px' }, [h('button', { class: 'btn', onclick: function () { F.all = !F.all; App.request(); } }, [F.all ? 'Show latest 25' : 'Show all ' + sorted.length])]));
+    app.appendChild(rc);
+  }
+  App.start(render);
+})();
+</script></body></html>
