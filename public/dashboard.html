@@ -31,9 +31,9 @@
   function csvCell(v) { v = v == null ? '' : String(v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
   function allQuestions() { var seen = {}, out = []; draft().questions.concat(App.live().questions).forEach(function (q) { if (!seen[q.id]) { seen[q.id] = 1; out.push(q); } }); return out; }
   function downloadCSV() {
-    var qs = allQuestions(), rows = [['Submitted at', 'Center', 'Surveyor', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; }))];
+    var qs = allQuestions(), rows = [['Submitted at', 'Center', 'Surveyor', 'Date', 'Batch', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; }))];
     S().responses.slice().sort(function (a, b) { return a.ts - b.ts; }).forEach(function (r) {
-      rows.push([new Date(r.ts).toISOString(), r.center, r.surveyor, r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { return r.answers ? r.answers[q.id] : ''; })));
+      rows.push([new Date(r.ts).toISOString(), r.center, r.surveyor, r.date || '', r.batch || '', r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { return r.answers ? r.answers[q.id] : ''; })));
     });
     download('survey-data-' + stamp() + '.csv', '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'), 'text/csv'); L('Data downloaded (CSV)');
   }
@@ -58,7 +58,24 @@
 
   // ---- centers / surveyors / names
   function addSession() { var id = uid(); App.set('sessions', id, { center: 'New center', surveyor: '', created: Date.now() }); L('New center created'); open[id] = true; }
-  function setSession(s, f, v) { v = v.trim(); if (s[f] === v) return; var o = {}; o[f] = v; App.set('sessions', s.id, o); L((f === 'center' ? 'Center set to ' : 'Surveyor set to ') + (v || 'nobody') + (f === 'surveyor' ? ' at ' + s.center : '')); }
+  function setSession(s, f, v) {
+    v = v.trim(); if ((s[f] || '') === v) return; var o = {}; o[f] = v; App.set('sessions', s.id, o);
+    var nm = { center: 'Center', surveyor: 'Surveyor', date: 'Date', batch: 'Batch' }[f], shown = !v ? 'none' : f === 'date' ? App.fmtDate(v) : f === 'batch' ? App.batchName(v) : v;
+    L(nm + ' set to ' + shown + (f === 'center' ? '' : ' at ' + s.center));
+  }
+  function setupCard() {
+    var st = App.setup(), bi = h('input', { placeholder: 'Batch number, e.g. 1', 'data-k': 'nb' }), di = h('input', { type: 'date', 'data-k': 'nd' });
+    var addB = function () { var v = bi.value; if (App.addSetup('batches', v)) L('Batch ' + v.trim() + ' added'); bi.value = ''; };
+    var addD = function () { var v = di.value; if (App.addSetup('dates', v)) L('Date ' + App.fmtDate(v) + ' added'); di.value = ''; };
+    bi.addEventListener('keydown', function (e) { if (e.key === 'Enter') addB(); });
+    var item = function (txt, kind, v) { return h('div', { class: 'li' }, [h('span', { class: 'n' }, [txt]), h('button', { class: 'b x', onclick: function () { App.delSetup(kind, v); L((kind === 'dates' ? 'Date ' + App.fmtDate(v) : App.batchName(v)) + ' removed'); } }, ['Remove'])]); };
+    var bl = h('div', {}, [h('div', { class: 'row' }, [bi, h('button', { class: 'b p', onclick: addB }, ['Add batch'])])]), dl = h('div', {}, [h('div', { class: 'row' }, [di, h('button', { class: 'b p', onclick: addD }, ['Add date'])])]);
+    if (!st.batches.length) bl.appendChild(h('div', { class: 'mu', style: 'margin-top:8px' }, ['No batches yet.']));
+    st.batches.forEach(function (b) { bl.appendChild(item(App.batchName(b), 'batches', b)); });
+    if (!st.dates.length) dl.appendChild(h('div', { class: 'mu', style: 'margin-top:8px' }, ['No dates yet.']));
+    st.dates.forEach(function (x) { dl.appendChild(item(App.fmtDate(x), 'dates', x)); });
+    return h('div', { class: 'card' }, [h('h2', {}, ['Dates and batch settings']), h('div', { class: 'g3' }, [bl, dl])]);
+  }
   function delSession(s) {
     var ops = [{ op: 'del', col: 'sessions', id: s.id }];
     S().participants.filter(function (p) { return p.sessionId === s.id; }).forEach(function (p) { ops.push({ op: 'del', col: 'participants', id: p.id }); });
@@ -78,9 +95,10 @@
     App.send(ops); L(p.name + ' removed');
   }
   function sample() {
-    var a = uid(), b = uid(), n = Date.now(), ops = [];
-    ops.push({ op: 'set', col: 'sessions', id: a, data: { center: 'Center A', surveyor: 'Surveyor 1', created: n } });
-    ops.push({ op: 'set', col: 'sessions', id: b, data: { center: 'Center B', surveyor: 'Surveyor 2', created: n } });
+    var a = uid(), b = uid(), n = Date.now(), ops = [], today = new Date().toISOString().slice(0, 10);
+    ops.push({ op: 'set', col: 'config', id: 'setup', data: { batches: ['1', '2'], dates: [today] } });
+    ops.push({ op: 'set', col: 'sessions', id: a, data: { center: 'Center A', surveyor: 'Surveyor 1', date: today, batch: '1', created: n } });
+    ops.push({ op: 'set', col: 'sessions', id: b, data: { center: 'Center B', surveyor: 'Surveyor 2', date: today, batch: '2', created: n } });
     ['Name 1', 'Name 2', 'Name 3'].forEach(function (x) { ops.push({ op: 'set', col: 'participants', id: uid(), data: { name: x, sessionId: a, ts: n } }); });
     ['Name 4', 'Name 5'].forEach(function (x) { ops.push({ op: 'set', col: 'participants', id: uid(), data: { name: x, sessionId: b, ts: n } }); });
     var qs = [{ id: 'q' + uid(), label: 'Question 1 (text)', type: 'text', options: [] }, { id: 'q' + uid(), label: 'Question 2 (number)', type: 'number', options: [] }, { id: 'q' + uid(), label: 'Question 3 (yes / no)', type: 'yesno', options: [] }];
@@ -133,13 +151,16 @@
     qb.appendChild(h('div', { style: 'margin-top:10px' }, [h('button', { class: 'b p', onclick: addQ }, ['+ Add question'])]));
     left.appendChild(qb);
 
+    left.appendChild(setupCard());
     left.appendChild(h('div', { class: 'card' }, [h('div', { class: 'row sp' }, [h('h2', { style: 'margin:0' }, ['Centers, surveyors and names']),
       h('div', { class: 'row' }, [S().sessions.length ? null : h('button', { class: 'b', onclick: sample }, ['Load sample data']), h('button', { class: 'b p', onclick: addSession }, ['+ New center'])])])]));
     S().sessions.forEach(function (s) {
-      var ro = App.roster(s), n = App.responsesOf(s).length, pct = ro.length ? Math.round(n * 100 / ro.length) : 0, op = !!open[s.id];
+      var st = App.setup(), ro = App.roster(s), n = App.responsesOf(s).length, pct = ro.length ? Math.round(n * 100 / ro.length) : 0, op = !!open[s.id];
       var c = h('div', { class: 'card' }, [
         h('div', { class: 'row' }, [h('input', { value: s.center, placeholder: 'Center', 'aria-label': 'Center', onchange: function (e) { setSession(s, 'center', e.target.value); } }),
           h('input', { value: s.surveyor || '', placeholder: 'Surveyor name', 'aria-label': 'Surveyor', onchange: function (e) { setSession(s, 'surveyor', e.target.value); } })]),
+        h('div', { class: 'row', style: 'margin-top:8px' }, [h('span', { class: 'mu' }, ['Date']), App.optSelect(st.dates, s.date || '', function (v) { setSession(s, 'date', v); }, 'Select date', App.fmtDate),
+          h('span', { class: 'mu' }, ['Batch']), App.optSelect(st.batches, s.batch || '', function (v) { setSession(s, 'batch', v); }, 'Select batch', App.batchName)]),
         h('div', { class: 'bar' }, [h('i', { style: 'width:' + pct + '%' })]),
         h('div', { class: 'row sp', style: 'margin-top:8px' }, [h('span', { class: 'mu' }, [n + ' / ' + ro.length + ' submitted']),
           h('div', { class: 'row' }, [h('button', { class: 'b', onclick: function () { open[s.id] = !op; App.request(); } }, [op ? 'Hide names' : 'Manage names']), h('button', { class: 'b x', onclick: function () { delSession(s); } }, ['Delete'])])])]);
@@ -156,9 +177,9 @@
     it.forEach(function (l) { f.appendChild(h('div', {}, [h('b', {}, [l.by + ': ']), l.text, h('div', { class: 'mu', style: 'border:0;padding:0' }, [new Date(l.ts).toLocaleTimeString()])])); });
     right.appendChild(f); g.appendChild(left); g.appendChild(right); app.appendChild(g);
 
-    var qs = allQuestions(), tb = h('table', {}, [h('tr', {}, ['Time', 'Center', 'Surveyor', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; })).concat(['']).map(function (x) { return h('th', {}, [x]); }))]);
+    var qs = allQuestions(), tb = h('table', {}, [h('tr', {}, ['Time', 'Center', 'Surveyor', 'Date', 'Batch', 'Name', 'Attendance'].concat(qs.map(function (q) { return q.label; })).concat(['']).map(function (x) { return h('th', {}, [x]); }))]);
     rs.slice().sort(function (a, b) { return b.ts - a.ts; }).forEach(function (r) {
-      tb.appendChild(h('tr', {}, [new Date(r.ts).toLocaleString(), r.center, r.surveyor || '-', r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { var v = r.answers && r.answers[q.id]; return v === undefined || v === '' ? '-' : v; })).map(function (x) { return h('td', {}, [x]); })
+      tb.appendChild(h('tr', {}, [new Date(r.ts).toLocaleString(), r.center, r.surveyor || '-', r.date ? App.fmtDate(r.date) : '-', r.batch ? App.batchName(r.batch) : '-', r.name, r.present ? 'Present' : 'Absent'].concat(qs.map(function (q) { var v = r.answers && r.answers[q.id]; return v === undefined || v === '' ? '-' : v; })).map(function (x) { return h('td', {}, [x]); })
         .concat([h('td', {}, [h('button', { class: 'b x', onclick: function () { App.del('responses', r.id); L('Response of ' + r.name + ' deleted'); } }, ['Delete'])])])));
     });
     var rc = h('div', { class: 'card' }, [h('h2', {}, ['Responses (live)'])]);

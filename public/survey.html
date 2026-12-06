@@ -21,6 +21,7 @@
     App.set('participants', uid(), { name: name, sessionId: s.id, ts: Date.now() });
     App.log(me(s), name + ' added at ' + s.center);
   }
+  function setField(s, f, v) { if ((s[f] || '') === v) return; var o = {}; o[f] = v; App.set('sessions', s.id, o); App.log(me(s), (f === 'date' ? 'Date' : 'Batch') + ' set to ' + (v ? (f === 'date' ? App.fmtDate(v) : App.batchName(v)) : 'none') + ' at ' + s.center); }
   function renameName(p, s, n) {
     n = n.trim(); if (!n || n === p.name) return;
     var ops = [{ op: 'set', col: 'participants', id: p.id, data: { name: n } }];
@@ -41,7 +42,7 @@
   function submit(s) {
     var p = S().participants.find(function (x) { return x.id === draft.pid; });
     if (!p) { say('Choose a name first.'); App.request(); return; }
-    App.set('responses', draft.editId || uid(), { sessionId: s.id, participantId: p.id, name: p.name, center: s.center, surveyor: s.surveyor || '', present: draft.present, answers: draft.answers, ts: Date.now() });
+    App.set('responses', draft.editId || uid(), { sessionId: s.id, participantId: p.id, name: p.name, center: s.center, surveyor: s.surveyor || '', date: s.date || '', batch: s.batch || '', present: draft.present, answers: draft.answers, ts: Date.now() });
     App.log(me(s), p.name + ' - response ' + (draft.editId ? 'updated' : 'submitted') + ' at ' + s.center);
     say('Saved response for ' + p.name + '.'); resetDraft(); App.request();
   }
@@ -72,8 +73,18 @@
 
     app.appendChild(h('div', { class: 'card' }, [h('h2', {}, ['My assignment']),
       h('select', { onchange: function (e) { sel = e.target.value; try { localStorage.setItem('sid', sel); } catch (x) {} resetDraft(); App.request(); } },
-        sessions.map(function (x) { var o = h('option', { value: x.id }, [x.center + ' - ' + (x.surveyor || 'no surveyor set')]); if (x.id === sel) o.selected = true; return o; })),
-      h('p', { class: 'mu' }, ['Surveyor: ' + (s.surveyor || 'not set') + ' - Center: ' + s.center + ' - ' + resp.length + ' of ' + roster.length + ' submitted'])]));
+        sessions.map(function (x) { var o = h('option', { value: x.id }, [App.label(x)]); if (x.id === sel) o.selected = true; return o; })),
+      h('p', { class: 'mu' }, ['Surveyor: ' + (s.surveyor || 'not set') + ' - Center: ' + s.center + ' - ' + resp.length + ' of ' + roster.length + ' submitted']),
+      h('div', { class: 'row' }, [h('span', { class: 'mu' }, ['Date']), App.optSelect(App.setup().dates, s.date || '', function (v) { setField(s, 'date', v); }, 'Select date', App.fmtDate),
+        h('span', { class: 'mu' }, ['Batch']), App.optSelect(App.setup().batches, s.batch || '', function (v) { setField(s, 'batch', v); }, 'Select batch', App.batchName)])]));
+
+    var bi = h('input', { placeholder: 'New batch number', 'data-k': 'sb' }), di = h('input', { type: 'date', 'data-k': 'sd' });
+    var addB = function () { var v = bi.value; if (App.addSetup('batches', v)) App.log(me(s), 'Batch ' + v.trim() + ' added'); bi.value = ''; };
+    var addD = function () { var v = di.value; if (App.addSetup('dates', v)) App.log(me(s), 'Date ' + App.fmtDate(v) + ' added'); di.value = ''; };
+    bi.addEventListener('keydown', function (e) { if (e.key === 'Enter') addB(); });
+    app.appendChild(h('div', { class: 'card' }, [h('h2', {}, ['Add batch or date']),
+      h('div', { class: 'row' }, [bi, h('button', { class: 'b p', onclick: addB }, ['Add batch'])]),
+      h('div', { class: 'row', style: 'margin-top:8px' }, [di, h('button', { class: 'b p', onclick: addD }, ['Add date'])])]));
 
     var f = h('div', { class: 'card' }, [h('h2', {}, [cfg.title])]);
     if (!roster.length) f.appendChild(h('div', { class: 'empty' }, ['Add a name below to start.']));

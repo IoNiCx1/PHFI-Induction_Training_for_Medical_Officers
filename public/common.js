@@ -84,5 +84,20 @@
   App.live = function () { var c = App.cfg('live'); return { title: (c && c.title) || 'Survey', questions: (c && c.questions) || [] }; };
   App.roster = function (s) { return App.state.participants.filter(function (p) { return p.sessionId === s.id; }).sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); }); };
   App.responsesOf = function (s) { return App.state.responses.filter(function (r) { return r.sessionId === s.id; }).sort(function (a, b) { return b.ts - a.ts; }); };
+  App.setup = function () { var c = App.cfg('setup'); return { batches: (c && c.batches) || [], dates: (c && c.dates) || [] }; };
+  App.addSetup = function (kind, v) {
+    v = String(v || '').trim().slice(0, 100); if (!v) return false;
+    var s = App.setup(); if (s[kind].indexOf(v) >= 0) return false;
+    var d = {}; d[kind] = s[kind].concat([v]); if (kind === 'dates') d[kind].sort();
+    App.set('config', 'setup', d); return true;
+  };
+  App.delSetup = function (kind, v) { var s = App.setup(), d = {}; d[kind] = s[kind].filter(function (x) { return x !== v; }); App.set('config', 'setup', d); };
+  App.fmtDate = function (v) { if (!v) return ''; var d = new Date(v + 'T00:00:00'); return isNaN(d) ? v : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }); };
+  App.batchName = function (v) { return /^\d+$/.test(v || '') ? 'Batch ' + v : (v || ''); };
+  App.label = function (s) { return [s.center, s.surveyor || 'no surveyor', s.date ? App.fmtDate(s.date) : 'no date', s.batch ? App.batchName(s.batch) : 'no batch'].join(' - '); };
+  App.optSelect = function (list, val, fn, ph, fmt) {
+    var items = list.slice(); if (val && items.indexOf(val) < 0) items.push(val);
+    return App.h('select', { onchange: function (e) { fn(e.target.value); } }, [App.h('option', { value: '' }, [ph])].concat(items.map(function (o) { var op = App.h('option', { value: o }, [fmt ? fmt(o) : o]); if (o === val) op.selected = true; return op; })));
+  };
   App.log = function (by, text) { App.set('log', App.uid(), { text: text, by: by, ts: Date.now() }); };
 })();
