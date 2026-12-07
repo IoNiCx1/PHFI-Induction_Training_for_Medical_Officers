@@ -24,16 +24,32 @@ const broadcast = () => {
 async function init() {
   if (process.env.DATABASE_URL) {
     const { Pool } = require('pg');
+    // Works with Neon, Supabase, Render, or any Postgres URL.
+    let cs = process.env.DATABASE_URL;
+    try {
+      const u = new URL(cs);
+      ['sslmode', 'channel_binding'].forEach(k => u.searchParams.delete(k));
+      cs = u.toString();
+    } catch (e) {}
     const pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      ssl: process.env.PGSSL === 'false' ? false : { rejectUnauthorized: false }
+      connectionString: cs,
+      ssl: process.env.PGSSL === 'false' ? false : { rejectUnauthorized: /neon\.tech/.test(cs) },
+      max: 5,
+      idleTimeoutMillis: 10000,       // drop idle connections before a serverless database suspends
+      connectionTimeoutMillis: 20000  // allow time for a suspended database to wake up
     });
-    await pool.query('create table if not exists docs (col text not null, id text not null, data jsonb not null, primary key (col, id))');
-    const r = await pool.query('select col, id, data from docs');
+    pool.on('error', e => console.error('Idle DB connection closed:', e.message));
+    // one automatic retry covers the first request after the database wakes up
+    const run = async (sql, params) => {
+      try { return await pool.query(sql, params); }
+      catch (e) { await new Promise(r => setTimeout(r, 1000)); return pool.query(sql, params); }
+    };
+    await run('create table if not exists docs (col text not null, id text not null, data jsonb not null, primary key (col, id))');
+    const r = await run('select col, id, data from docs');
     r.rows.forEach(x => { if (cache[x.col]) cache[x.col][x.id] = x.data; });
     persist = {
-      set: (c, i, d) => pool.query('insert into docs (col, id, data) values ($1, $2, $3::jsonb) on conflict (col, id) do update set data = excluded.data', [c, i, JSON.stringify(d)]),
-      del: (c, i) => pool.query('delete from docs where col = $1 and id = $2', [c, i])
+      set: (c, i, d) => run('insert into docs (col, id, data) values ($1, $2, $3::jsonb) on conflict (col, id) do update set data = excluded.data', [c, i, JSON.stringify(d)]),
+      del: (c, i) => run('delete from docs where col = $1 and id = $2', [c, i])
     };
     console.log('Storage: Postgres');
   } else {

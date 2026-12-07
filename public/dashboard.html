@@ -38,6 +38,22 @@
     download('survey-data-' + stamp() + '.csv', '\ufeff' + rows.map(function (r) { return r.map(csvCell).join(','); }).join('\r\n'), 'text/csv'); L('Data downloaded (CSV)');
   }
   function downloadJSON() { download('survey-backup-' + stamp() + '.json', JSON.stringify(S(), null, 2), 'application/json'); L('Full backup downloaded (JSON)'); }
+  function restoreBackup(file) {
+    var rd = new FileReader();
+    rd.onload = function () {
+      try {
+        var j = JSON.parse(rd.result), ops = [];
+        ['sessions', 'participants', 'responses', 'log', 'config'].forEach(function (col) {
+          (Array.isArray(j[col]) ? j[col] : []).forEach(function (r) { if (r && /^[\w-]{1,64}$/.test(r.id || '')) { var data = Object.assign({}, r); delete data.id; ops.push({ op: 'set', col: col, id: r.id, data: data }); } });
+        });
+        if (!ops.length) throw new Error('empty');
+        for (var i = 0; i < ops.length; i += 200) App.send(ops.slice(i, i + 200));
+        L('Backup restored (' + ops.length + ' records)'); say('Backup restored: ' + ops.length + ' records added or updated.');
+      } catch (e) { say('That file is not a valid backup file.'); }
+      App.request();
+    };
+    rd.readAsText(file);
+  }
   function exportSettings() { download('survey-settings-' + stamp() + '.json', JSON.stringify(draft(), null, 2), 'application/json'); }
   function importSettings(file) {
     var rd = new FileReader();
@@ -134,10 +150,11 @@
     app.appendChild(h('div', { class: 'stats' }, [stat(S().sessions.length, 'Centers'), stat(S().participants.length, 'Names listed'), stat(rs.length, 'Responses received'), stat(rs.length ? Math.round(pr * 100 / rs.length) + '%' : '-', 'Present rate')]));
 
     var file = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', onchange: function (e) { if (e.target.files[0]) importSettings(e.target.files[0]); e.target.value = ''; } });
+    var rfile = h('input', { type: 'file', accept: '.json,application/json', id: 'rfile', style: 'display:none', onchange: function (e) { if (e.target.files[0]) restoreBackup(e.target.files[0]); e.target.value = ''; } });
     app.appendChild(h('div', { class: 'card' }, [h('div', { class: 'row sp' }, [
       h('div', { class: 'row' }, [h('button', { class: 'b p', onclick: publish }, ['Publish settings to surveyors']), h('span', { class: 'pill ' + (dirty ? 'no' : 'ok') }, [dirty ? 'Unpublished changes' : 'Surveyors are up to date']),
         h('button', { class: 'b', onclick: function () { file.click(); } }, ['Upload settings file']), file, h('button', { class: 'b', onclick: exportSettings }, ['Save settings file'])]),
-      h('div', { class: 'row' }, [h('button', { class: 'b p', onclick: downloadCSV }, ['Download data (CSV)']), h('button', { class: 'b', onclick: downloadJSON }, ['Download backup (JSON)'])])])]));
+      h('div', { class: 'row' }, [h('button', { class: 'b p', onclick: downloadCSV }, ['Download data (CSV)']), h('button', { class: 'b', onclick: downloadJSON }, ['Download backup (JSON)']), h('button', { class: 'b', onclick: function () { rfile.click(); } }, ['Restore backup']), rfile])])]));
 
     var g = h('div', { class: 'g2' }), left = h('div'), right = h('div');
     var qb = h('div', { class: 'card' }, [h('h2', {}, ['Survey form (what the surveyor fills in)']),

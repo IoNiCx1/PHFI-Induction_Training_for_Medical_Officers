@@ -1,9 +1,3 @@
-databases:
-  - name: survey-db
-    plan: free
-    databaseName: survey
-    user: survey
-
 services:
   - type: web
     name: survey-system
@@ -14,6 +8,4 @@ services:
     healthCheckPath: /healthz
     envVars:
       - key: DATABASE_URL
-        fromDatabase:
-          name: survey-db
-          property: connectionString
+        sync: false   # paste your Neon connection string in the Render dashboard
